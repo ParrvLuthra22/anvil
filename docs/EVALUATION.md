@@ -92,35 +92,58 @@ the scorer and analyzer. `--only <id>` restricts the run to one known instance.
 Use a new results file when intentionally rerunning completed IDs, because
 resumption is keyed by completed instance id.
 
-environment selected Python 3.14, where the historically pinned pytest stack
-gold-check result, not evidence that the gold implementation is wrong. Akshat's
-## Early Results
-
-These four early runs used **Qwen3-Coder-30B on OpenRouter**. They are early
-observations, not a pass rate: the two toy runs are exploratory and are not
-scored issue instances, while the two repository runs ended in different
-failure categories. No per-run timing or token totals are reported here
-because the run records for these four results are not present in this
-checkout.
-
-| Run | Target | Result |
-|---|---|---|
-| Toy run 1 | Toy repository | Exploratory run; no issue-resolution score |
-| Toy run 2 | Toy repository | Exploratory run; no issue-resolution score |
-| Flask | `pallets__flask-4045` | `f2p_fail`; the patch used `assert` where the issue required `ValueError` |
-| pytest | `pytest-dev__pytest-11143` | `empty_patch`; no source patch was produced |
-
-These outcomes should not be combined into a resolved-rate denominator. The
-toy runs are not SWE-bench instances, and the issue-run records are too few to
-support a pass-rate claim. The locally saved integration audit under
-`bench/results-integration-real-audit.jsonl` is a separate run set and is not
-one of these four results.
-
 Failure categories emitted by the scorer are `no_patch`, `empty_patch`,
 `patch_does_not_apply`, `f2p_fail`, `p2p_regression`, `timeout`, and
 `harness_error`. The resolved rate is resolved instances divided by scored
 instances. Mean tokens per run includes all scored runs; tokens per resolved
 instance is also reported separately by the analyzer.
+
+## Early results (Qwen3-Coder-30B; not a pass rate)
+
+These are the only real runs recorded so far. They used **Qwen3-Coder-30B on
+OpenRouter**. They are early observations, not a pass rate: there are too few of
+them, and the toy repository was written for the harness, so it is not a scored
+issue instance. The latest runs used commit `f9d2968` with the default settings.
+
+| Target | Result |
+|---|---|
+| Toy repository | Correct patch: the two early runs, and the latest run (36 steps, 102,621 tokens) |
+| `pallets__flask-4045` | Unresolved (`f2p_fail`): the patch is a bare `assert` where the issue asked for `ValueError`. Both the early run and the latest run (89 steps, 499,099 tokens) |
+| `pytest-dev__pytest-11143` | Not run: HTTP 402 (out of credit) on the first model call, in two attempts |
+| `psf__requests-2317` | Not run: HTTP 402 (out of credit) on the first model call, in two attempts |
+
+The provider account ran out of credit after the Flask run. Each 402 stopped the
+run at its first model call; the harness finished cleanly and wrote
+`patch.diff`, `report.md` and `trace.jsonl` every time. Those two instances have
+no result, which is not the same as a failed attempt. Do not add these rows up
+into a resolved rate. The locally saved audit under
+`bench/results-integration-real-audit.jsonl` is a separate run set and is not
+part of this table.
+
+## Known limitations
+
+- **There is no pass rate.** A handful of runs, one model, one provider. Nothing
+  here supports a claim about how often ANVIL resolves an issue.
+- **The one real issue that ran is unresolved.** The Flask patch raised the wrong
+  kind of error (`assert`, not `ValueError`). In the latest run no repro was ever
+  confirmed and all three patch attempts were used, so the retry that replaces a
+  bare `assert` never ran. `pytest-dev__pytest-11143` and `psf__requests-2317`
+  have no result because the account ran out of credit. An earlier run on
+  pytest-11143 (its record is not in this checkout) ended with an empty patch
+  because `edit_file` could not apply the model's edits; `edit_file` has since
+  been made tolerant of indentation differences, but that change has not been
+  shown to fix that instance.
+- **The toy successes prove little.** The toy repository was written to exercise
+  the harness. A correct patch there says the pipeline runs end to end, not that
+  it can fix a real project.
+- **Only Python repositories have been run.** JavaScript, TypeScript, Go, Rust and
+  Java are implemented but not verified end to end.
+- **A weak model often fails to close phases.** The harness closes them and says so
+  in `report.md`; results with a small model are usually medium confidence at
+  best, and confidence is not a measured probability of being right.
+- **Scoring needs a period-correct environment.** Old repositories need an old
+  Python and date-pinned dependencies, and a scorer failure on that is a harness
+  result, not evidence about the patch.
 
 ## Trace format
 

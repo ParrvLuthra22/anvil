@@ -28,6 +28,8 @@ make run
 make run ISSUE=https://github.com/owner/repo/issues/42
 ```
 
+Quit the TUI with **Ctrl+C** (output files are kept). No key? `make demo` plays a scripted run.
+
 > **First-time note:** `make setup` will warn (but not fail) if `git` or
 > `ripgrep` (`rg`) are missing.  `git` is required for cloning; `rg` is
 > optional — the grep tool falls back to system `grep`.
@@ -65,13 +67,98 @@ Behaviour details and the reasons for them are in [`src/anvil/agent/NOTES.md`](s
 
 | Confidence | Meaning |
 |---|---|
-| **high** (0.90) | The bug was reproduced before the patch, the patch verified after it, no test run failed, the review approved, and the run was not cut short |
-| **medium** (0.60) | Verified, with a caveat: the review asked for changes or did not finish, a test run failed, or verification rested on the repro alone |
+| **high** (0.90) | The bug was reproduced before the patch, the patch verified after it, the repository's tests ran and none failed, the review approved, and the run was not cut short. Only this reaches 0.90 |
+| **medium** (0.75) | Verified on the repository's tests, but the self-review never reached a verdict. The missing review costs nothing; it only lacks the approval bonus, and the report says so |
+| **medium** (0.60) | Verified, with a caveat: the review asked for changes, a test or repro run failed, or the run was cut short |
+| **medium** (0.50) | Verified on the model's own repro only: the report says "no repository tests were run" and the confidence is capped here whatever the review said |
 | **low** (0.30) | Not reproduced, not verified, or the patch failed its sanity check |
 | **none** (0) | No patch |
 
 The **Known limitations** section lists everything the harness had to do for the run: phases it closed itself, a repro it
 adopted, a retry that was undone, a limit that stopped patching. Read it before trusting a patch.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph UI["Interface"]
+        TUI["Textual TUI<br/>make run"]
+        HL["Headless CLI<br/>--headless --issue"]
+        RP["Replay<br/>anvil replay trace.jsonl"]
+    end
+    subgraph CORE["Agent core"]
+        ORCH["Orchestrator<br/>phase state machine"]
+        REC["Recovery<br/>rollback, forced close,<br/>loop detector, budgets"]
+        CTX["Context manager<br/>truncate, prune, pin, summarise"]
+        PR["Per-phase prompts<br/>and tool allowlists"]
+    end
+    subgraph LLM["LLM layer"]
+        CL["OpenAI-compatible client<br/>retry, 402 backoff, think-strip"]
+        PAR["Tool-call parser<br/>native, fenced JSON, Qwen XML,<br/>tool(key=value), bracket forms"]
+        EP["Endpoint resolver<br/>AI_BASE_URL, AI_MODEL,<br/>key only to resolved host"]
+    end
+    subgraph TOOLS["Tools"]
+        T1["list_dir, grep, read_file"]
+        T2["edit_file<br/>exact + whitespace-tolerant"]
+        T3["run_cmd (safety layer), run_tests, git_diff"]
+        T4["outline, find_symbol<br/>(flag: nav_tools)"]
+    end
+    subgraph ENV["Repo and sandbox"]
+        ING["Ingest<br/>issue fetch, clone, base-ref resolve"]
+        PRO["Profile and deps<br/>interpreter probe, date-pinned venv"]
+        SB["WorktreeSandbox<br/>checkpoint, rollback, diff<br/>(Docker opt-in)"]
+    end
+    subgraph OBS["Observability"]
+        BUS["EventBus"]
+        TR["TraceRecorder<br/>trace.jsonl"]
+    end
+    OUT["output/<br/>patch.diff, report.md, trace.jsonl"]
+    MODEL[("Foundation model<br/>DeepSeek or Qwen")]
+    TUI --> ORCH
+    HL --> ORCH
+    RP --> TR
+    ORCH --> PR
+    ORCH --> CTX
+    ORCH --> REC
+    ORCH --> CL
+    CL --> EP
+    CL --> PAR
+    CL <--> MODEL
+    PAR --> TOOLS
+    TOOLS --> SB
+    ING --> PRO
+    PRO --> SB
+    ORCH --> ING
+    ORCH -.events.-> BUS
+    BUS --> TUI
+    BUS --> TR
+    ORCH --> OUT
+    TR --> OUT
+```
+
+You start a run from the TUI, the headless command or a replay, and the orchestrator drives everything from there. It gives each phase its own prompt and tool list, keeps the conversation small, and steps in when the model loops, fails an edit or runs out of budget. The LLM layer talks to whatever OpenAI-compatible endpoint `AI_BASE_URL` and `AI_MODEL` name (read in `llm/config.py`), sends the key only to that host, and turns the model's reply into a tool call even when the model writes it as plain text. Tools change files only inside a git-worktree sandbox, and every event goes out on one bus to the TUI and to `trace.jsonl`, so a finished run can be replayed with no model at all.
+
+```mermaid
+stateDiagram-v2
+    [*] --> INGEST
+    INGEST --> PROFILE: repo cloned at pre-fix commit
+    PROFILE --> UNDERSTAND: venv built, tests detected
+    UNDERSTAND --> LOCALIZE
+    LOCALIZE --> REPRODUCE
+    REPRODUCE --> PATCH: failing repro (model-closed or adopted)
+    PATCH --> VERIFY
+    VERIFY --> REVIEW: tests pass
+    VERIFY --> PATCH: fail, rollback to checkpoint (max 3 attempts total)
+    REVIEW --> FINALIZE: approved
+    REVIEW --> PATCH: changes requested
+    FINALIZE --> [*]: patch.diff, report.md, trace.jsonl
+    LOCALIZE --> FINALIZE: give_up
+    PATCH --> FINALIZE: budget exhausted
+```
+
+A run moves through nine phases, and the first two, INGEST and PROFILE, are plain code with no model. A failed check sends the run back to PATCH, at most three attempts in total, and with the default settings a retry keeps the edits already made instead of rolling back. REVIEW either approves the patch or asks for one rework round, and a run can also end early when LOCALIZE gives up or a budget runs out. FINALIZE always runs and writes `patch.diff`, `report.md` and `trace.jsonl`.
 
 ---
 
@@ -82,7 +169,8 @@ make demo
 ```
 
 Plays a scripted fake event stream through the TUI so you can explore the
-interface without any API key or network access.
+interface without any API key or network access. The target is `make demo`;
+`make run --demo` is not valid (make rejects the flag). Quit with **Ctrl+C**.
 
 ---
 
@@ -193,7 +281,8 @@ Every run writes three files to `output/`:
 
 | Key | Action |
 |-----|--------|
-| `q` | Quit (output files are preserved) |
+| `Ctrl+C` | Quit from anywhere (output files are preserved) |
+| `q` | Quit, when the input box is not focused (otherwise it types a `q`; use Ctrl+C) |
 | `r` | Restart (clear log, reset phases) |
 | `d` | Toggle diff preview pane |
 | `space` | Pause / resume replay |
@@ -220,8 +309,8 @@ Every run writes three files to `output/`:
 
 - **Verified on Python repositories only.** The pipeline is language-agnostic (profile, tools, sandbox), but a JavaScript,
   TypeScript, Go, Rust or Java issue has not been run end to end.
-- **Small or weak models often do not close phases.** The harness closes them itself and lowers the confidence, so results with
-  such a model are usually medium at best.
+- **Small or weak models often do not close phases.** The harness closes them itself and notes it, and a review that never
+  finishes only forgoes the approval bonus (0.75 instead of 0.90), so results with such a model are usually medium.
 - **Old repositories depend on the machine.** Their tests need a Python of the right era; without one installed the harness
   fetches it with `uv` (network required).
 - **Benchmarks use real provider quota** and clone from GitHub; they are not part of `make test`.
@@ -280,6 +369,7 @@ anvil/
 │   │   ├── repro.py           # write_repro tool; does a failing output match the issue?
 │   │   ├── sanity.py          # checks on the patch before delivery (empty, applies, tests, bare assert)
 │   │   ├── prompts.py         # phase prompts, tool allowlists, kickoff messages
+│   │   ├── testcmd.py         # which commands count as runs of the repository's own tests
 │   │   ├── settings.py · budget.py · usage.py · state.py   # typed settings, budgets, token use, run state
 │   │   ├── outputs.py · emitter.py · summarizer.py · text.py · prepared_sandbox.py
 │   │   └── NOTES.md           # behaviour notes: what the harness does, and why

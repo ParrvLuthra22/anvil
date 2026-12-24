@@ -215,7 +215,7 @@ class TestEditFileTool:
         new_str = "x = 99\ny = 100"
         result1 = EditFileTool().run({"path": "nl1.py", "old": old_str, "new": new_str}, sandbox)
         assert result1.ok
-        assert "whitespace-tolerant" in result1.output
+        assert "whitespace-tolerant" in result1.output.lower()
         assert sandbox.read_file("nl1.py") == "def foo():\n    x = 99\n    y = 100\n"
 
         # 2. Both with newline
