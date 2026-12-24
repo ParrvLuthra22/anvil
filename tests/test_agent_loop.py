@@ -88,6 +88,18 @@ def test_history_is_valid_openai_tool_calling_format():
     assert tool["tool_call_id"] == tc["id"]
 
 
+def test_provider_data_on_a_tool_call_is_sent_back_unchanged():
+    """Gemini 3 rejects a history whose tool call has lost its thought signature."""
+    signature = {"google": {"thought_signature": "abc"}}
+    first = call("list_dir", path=".")
+    first["extra_content"] = signature
+    harness = Harness([reply(first), done("ok")])
+    harness.run()
+    sent = [c for m in harness.history if m.get("tool_calls") for c in m["tool_calls"]]
+    assert sent[0]["extra_content"] == signature
+    assert "extra_content" not in sent[1]
+
+
 def test_the_phase_prompt_and_only_allowed_tool_schemas_are_sent():
     h = Harness([done()])
     h.run(LOCALIZE)

@@ -96,6 +96,7 @@ class _Call:
     args: dict
     error: str = ""
     ignored: int = 0  # further calls in the same (text-mode) reply that the client dropped
+    extra_content: Any = None  # provider data on a native call, echoed back unchanged in the history
 
 
 class PhaseRunner:
@@ -221,6 +222,7 @@ class PhaseRunner:
             args=args if isinstance(args, dict) else {},
             error=str(raw.get("error") or ""),
             ignored=int(raw.get("ignored_calls") or 0),
+            extra_content=raw.get("extra_content"),
         )
 
     def _record_assistant(self, text: str, calls: list[_Call]) -> None:
@@ -233,6 +235,7 @@ class PhaseRunner:
                     "id": c.id,
                     "type": "function",
                     "function": {"name": c.name, "arguments": json.dumps(c.args, default=str)},
+                    **({"extra_content": c.extra_content} if c.extra_content else {}),
                 }
                 for c in calls
             ]

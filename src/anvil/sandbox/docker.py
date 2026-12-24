@@ -22,6 +22,7 @@ from pathlib import Path
 
 from anvil.sandbox.base import ExecResult, Sandbox
 from anvil.sandbox.worktree import (
+    _keep_line_endings,
     GitError,
     _cap_output,
     _run_git,
@@ -238,7 +239,7 @@ class DockerSandbox:
         """Write a file to the local worktree (Docker bind-mount makes it visible)."""
         abs_path = self._safe_path(path)
         abs_path.parent.mkdir(parents=True, exist_ok=True)
-        abs_path.write_text(content, encoding="utf-8")
+        abs_path.write_text(_keep_line_endings(abs_path, content), encoding="utf-8")
 
     def diff(self) -> str:
         """Return unified diff vs baseline commit, excluding .anvil dirs."""

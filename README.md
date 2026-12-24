@@ -94,7 +94,7 @@ key in `config.yaml`:
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `model` | `gemini-2.0-flash` | Model name passed to the OpenAI-compatible chat-completions endpoint |
+| `model` | `gemini-3.8-flash` | Model name passed to the OpenAI-compatible chat-completions endpoint |
 | `base_url` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Provider base URL |
 | `model_profile` | `auto` | Model defaults profile: `auto` \| `default` \| `deepseek` \| `deepseek-reasoning` \| `qwen` \| `qwen-reasoning` |
 | `temperature` | `0` | Sampling temperature — 0 = deterministic output |

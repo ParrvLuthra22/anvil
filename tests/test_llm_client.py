@@ -621,3 +621,10 @@ def test_make_client_accepts_llm_config_object_and_close_is_safe():
     client = make_client(LLMConfig.from_mapping(CONFIG))
     assert "test-model" in repr(client)
     client.close()
+
+
+def test_provider_data_on_a_native_tool_call_is_kept():
+    raw = {**native_call(), "extra_content": {"google": {"thought_signature": "abc"}}}
+    client, _ = build(Server(ok(None, tool_calls=[raw])), tool_mode="native")
+    response = client.chat([{"role": "user", "content": "go"}], [{"type": "function", "function": {"name": "read_file"}}])
+    assert response.tool_calls[0]["extra_content"] == raw["extra_content"]

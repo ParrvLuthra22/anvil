@@ -111,6 +111,20 @@ def _git_env() -> dict[str, str]:
     return env
 
 
+def _keep_line_endings(path: Path, content: str) -> str:
+    """Return *content* with CRLF line endings if the file at *path* uses CRLF throughout.
+
+    ``read_file`` hands out LF only, so writing its text back unchanged would rewrite every line of a CRLF file.
+    """
+    if not path.is_file():
+        return content
+    raw = path.read_bytes()
+    crlf = raw.count(b"\r\n")
+    if not crlf or crlf != raw.count(b"\n"):
+        return content
+    return content.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
 def _is_excluded(path: str) -> bool:
     """Return True if *path* matches any entry in ``_DIFF_EXCLUDE``.
 
@@ -368,7 +382,7 @@ class WorktreeSandbox:
         """
         abs_path = self._safe_path(path)
         abs_path.parent.mkdir(parents=True, exist_ok=True)
-        abs_path.write_text(content, encoding="utf-8")
+        abs_path.write_text(_keep_line_endings(abs_path, content), encoding="utf-8")
 
     def diff(self) -> str:
         """Return a unified diff of all changes versus the baseline commit.

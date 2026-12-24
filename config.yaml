@@ -3,7 +3,7 @@
 # provider settings below without editing this file.
 
 # Provider (any OpenAI-compatible chat-completions endpoint).
-model: gemini-2.0-flash
+model: gemini-3.8-flash
 base_url: https://generativelanguage.googleapis.com/v1beta/openai/
 
 # Model profile: defaults for temperature, tool_mode, max_context_tokens, max_output_tokens and strip_reasoning,

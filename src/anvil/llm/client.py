@@ -301,6 +301,8 @@ class OpenAICompatClient(LLMClient):
                 continue
             args_raw = fn.get("arguments")
             call = self._new_call(name, {}, call_id=raw.get("id"))
+            if raw.get("extra_content"):  # Gemini 3 thought signatures: rejected with HTTP 400 unless sent back
+                call["extra_content"] = raw["extra_content"]
             if isinstance(args_raw, dict):
                 call["args"] = args_raw
             elif isinstance(args_raw, str) and args_raw.strip():

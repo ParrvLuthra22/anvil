@@ -208,6 +208,38 @@ class TestEditFileTool:
         assert "ambiguous" in result.output.lower()
         assert "2 times (ignoring indentation)" in result.output
 
+    def test_fuzzy_match_newline_handling(self, sandbox):
+        # 1. new lacks newline but matched line had one -> should append
+        sandbox.write_file("nl1.py", "def foo():\n    x = 1\n    y = 2\n")
+        old_str = "x = 1\ny = 2"
+        new_str = "x = 99\ny = 100"
+        result1 = EditFileTool().run({"path": "nl1.py", "old": old_str, "new": new_str}, sandbox)
+        assert result1.ok
+        assert "whitespace-tolerant" in result1.output
+        assert sandbox.read_file("nl1.py") == "def foo():\n    x = 99\n    y = 100\n"
+
+        # 2. Both with newline
+        sandbox.write_file("nl2.py", "def foo():\n    x = 1\n    y = 2\n")
+        old_str = "x = 1\ny = 2\n"
+        new_str = "x = 99\ny = 100\n"
+        result2 = EditFileTool().run({"path": "nl2.py", "old": old_str, "new": new_str}, sandbox)
+        assert result2.ok
+        assert sandbox.read_file("nl2.py") == "def foo():\n    x = 99\n    y = 100\n"
+
+    def test_exact_edit_keeps_crlf(self, sandbox):
+        (sandbox.root / "win.py").write_bytes(b"a = 1\r\nb = 2\r\n")
+        result = EditFileTool().run({"path": "win.py", "old": "a = 1", "new": "a = 9"}, sandbox)
+        assert result.ok
+        assert (sandbox.root / "win.py").read_bytes() == b"a = 9\r\nb = 2\r\n"
+
+    def test_fuzzy_match_crlf(self, sandbox):
+        (sandbox.root / "crlf.py").write_bytes(b"def foo():\r\n    x = 1\r\n    y = 2\r\n")
+        old_str = "x = 1\ny = 2"
+        new_str = "x = 99\ny = 100"
+        result = EditFileTool().run({"path": "crlf.py", "old": old_str, "new": new_str}, sandbox)
+        assert result.ok
+        assert (sandbox.root / "crlf.py").read_bytes() == b"def foo():\r\n    x = 99\r\n    y = 100\r\n"
+
     def test_missing_file(self, sandbox):
         result = EditFileTool().run({"path": "nope.py", "old": "x", "new": "y"}, sandbox)
         assert not result.ok

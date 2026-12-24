@@ -69,6 +69,8 @@ class EditFileTool:
 
         count = content.count(old)
         updated = ""
+        was_fuzzy = False
+        applied_new_block = ""
 
         if count == 1:
             updated = content.replace(old, new, 1)
@@ -82,9 +84,6 @@ class EditFileTool:
             import re
             
             lines = content.splitlines(keepends=True)
-            # We want to find a sequence of lines whose lstripped version matches old_stripped.
-            # To be safe, we will just find instances of old_stripped in a stripped version of content,
-            # but that destroys the original spacing. Let's do a line-by-line sliding window.
             old_lines_stripped = old.splitlines()
             old_lines_stripped_norm = [l.lstrip() for l in old_lines_stripped]
             
@@ -109,11 +108,6 @@ class EditFileTool:
                 new_lines = new.splitlines(keepends=True)
                 reindented_new = []
                 for j, nl in enumerate(new_lines):
-                    # Only add indent if the new line doesn't already have it
-                    # But actually, the instruction says "re-indent new_string to the file's indentation".
-                    # Let's see how much indent to add. If old was dedented, new is dedented.
-                    # We just prepend `indent` if it's relative, but it's simpler to assume new has same relative indentation.
-                    # Let's calculate the delta between `indent` and the first line of `old`
                     old_first = old_lines_stripped[0] if old_lines_stripped else ""
                     old_indent_str = old_first[:len(old_first) - len(old_first.lstrip())]
                     
@@ -124,9 +118,15 @@ class EditFileTool:
                 
                 new_block = "".join(reindented_new)
                 
+                last_matched = matched_lines[-1]
+                if not new_block.endswith(("\n", "\r")) and last_matched.endswith(("\n", "\r")):
+                    new_block += "\r\n" if last_matched.endswith("\r\n") else "\n"
+                
                 # Replace the matched lines in content
                 lines[start_idx:end_idx] = [new_block]
                 updated = "".join(lines)
+                was_fuzzy = True
+                applied_new_block = new_block
             else:
                 # 0 or multiple fuzzy matches
                 close = self._closest_actual_block(old, content)
@@ -164,6 +164,10 @@ class EditFileTool:
             )
 
         msg = f"Successfully replaced 1 occurrence in {path!r}."
+        if was_fuzzy:
+            msg += (
+                f"\n(Match was whitespace-tolerant. Resulting block:)\n{applied_new_block}"
+            )
         if whitespace_only:
             msg += (
                 " ⚠ Warning: old and new differ only in whitespace — "
