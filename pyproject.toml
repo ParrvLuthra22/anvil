@@ -22,6 +22,12 @@ dev = [
     "uv>=0.4",
 ]
 
+[project.scripts]
+anvil = "anvil.__main__:main"
+
+[tool.setuptools.package-data]
+anvil = ["default_config.yaml", "tui/*.tcss"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

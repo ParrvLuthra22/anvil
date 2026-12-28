@@ -201,7 +201,9 @@ and capped exponential backoff.
 
 The worktree sandbox uses Git worktrees where possible and a plain copy as a
 fallback. Checkpoints use Git snapshots and rollback restores the recorded tree
-state. Docker implements the same sandbox protocol but is opt-in and
+state. On macOS, each command also runs under Seatbelt (`sandbox/contain.py`): writes are limited to the work
+directory, temporary directories, package caches and git data, and common credential folders cannot be read. The
+harness's own git calls ignore repository hooks and fsmonitor settings. Docker implements the same sandbox protocol but is opt-in and
 experimental; it is not the default and container networking is unavailable.
 
 ## Context manager

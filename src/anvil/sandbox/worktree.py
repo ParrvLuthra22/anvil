@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from anvil.sandbox.base import ExecResult, Sandbox
+from anvil.sandbox.contain import contained_argv
 
 log = logging.getLogger(__name__)
 
@@ -148,7 +149,8 @@ def _is_excluded(path: str) -> bool:
 def _run_git(args: list[str], cwd: Path, timeout: int = 30) -> subprocess.CompletedProcess:
     """Run a git command and return the CompletedProcess (check=False)."""
     return subprocess.run(
-        ["git"] + args,
+        # Never run hooks or an fsmonitor program from a repository the agent has worked in.
+        ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"] + args,
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -223,6 +225,13 @@ class WorktreeSandbox:
         rev = _run_git(["rev-parse", "HEAD"], cwd=self._work_dir)
         self._baseline_sha: str = rev.stdout.strip() if rev.returncode == 0 else ""
 
+        # Looked up once, before any agent command can change what git would answer.
+        dirs = _run_git(["rev-parse", "--git-dir", "--git-common-dir"], cwd=self._work_dir)
+        self._git_dirs = (
+            sorted({(self._work_dir / line).resolve() for line in dirs.stdout.splitlines()})
+            if dirs.returncode == 0 else []
+        )
+
     # ------------------------------------------------------------------
     # Sandbox protocol
     # ------------------------------------------------------------------
@@ -267,6 +276,7 @@ class WorktreeSandbox:
         - ``stdin`` is ``/dev/null`` so interactive prompts never hang.
         - The child process group is killed on timeout so no orphans remain.
         - All secret env vars are stripped (see ``_sanitized_env``).
+        - On macOS, writes outside the work directory are blocked (see :mod:`anvil.sandbox.contain`).
         - ``PYTHONDONTWRITEBYTECODE=1`` is injected.
         - If ``.anvil_venv/bin`` exists it is prepended to ``PATH`` so
           venv-installed tools (pytest, etc.) are found automatically.
@@ -281,9 +291,10 @@ class WorktreeSandbox:
             env["PATH"] = venv_bin + os.pathsep + env.get("PATH", "")
 
         try:
+            argv = contained_argv(cmd, self._work_dir, self._git_dirs)
             proc = subprocess.Popen(
-                cmd,
-                shell=True,
+                argv or cmd,
+                shell=argv is None,
                 cwd=self._work_dir,
                 env=env,
                 stdout=subprocess.PIPE,

@@ -60,7 +60,10 @@ from anvil.tools.base import ToolResult
 
 MAX_ADOPTION_RERUNS = 2  # how many failing commands the harness will run again when it looks for a repro to adopt
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config.yaml"
+# The repository's config.yaml; an installed package has no repository, so it uses the copy shipped inside it. The
+# current directory is deliberately not searched: a cloned repository could point base_url (and the key) elsewhere.
+_REPO_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config.yaml"
+DEFAULT_CONFIG_PATH = _REPO_CONFIG_PATH if _REPO_CONFIG_PATH.is_file() else Path(__file__).resolve().parents[1] / "default_config.yaml"
 
 _ENV_OVERRIDES = {"AI_BASE_URL": "base_url", "AI_MODEL": "model"}
 

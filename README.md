@@ -307,6 +307,11 @@ Every run writes three files to `output/`:
 
 ## Known limitations
 
+- **Containment is partial.** On macOS, agent commands can write only to the work directory, temporary directories,
+  package caches and the repository's git data, and cannot read common credential folders such as `~/.ssh` and `~/.aws`.
+  Other files stay readable, the network stays open, and a malicious dependency could poison a package cache. On Linux
+  the worktree sandbox does not contain commands at all. Run it only on repositories and issues you trust.
+  `ANVIL_NO_CONTAINMENT=1` turns containment off.
 - **Verified on Python repositories only.** The pipeline is language-agnostic (profile, tools, sandbox), but a JavaScript,
   TypeScript, Go, Rust or Java issue has not been run end to end.
 - **Small or weak models often do not close phases.** The harness closes them itself and notes it, and a review that never
@@ -413,7 +418,7 @@ Key choices at a glance:
 
 - **Phase state machine** — explicit phases give the LLM a focused prompt and a bounded budget per sub-task; they also make the TUI legible.
 - **Reproduce-first** — writing a failing test before patching prevents placebo patches and gives a binary pass/fail signal for verification.
-- **Worktree sandbox** — `git worktree` isolates every run without Docker overhead; Docker sandbox is opt-in and experimental.
+- **Worktree sandbox** — `git worktree` keeps every run's changes apart without Docker overhead (on macOS, Seatbelt also blocks writes outside it); Docker sandbox is opt-in and experimental.
 - **Event bus** — decouples the agent from the TUI and the trace recorder; replay is free.
 - **JSONL trace** — append-only, crash-safe, streamable; one line per event.
 

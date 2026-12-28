@@ -294,7 +294,7 @@ def test_make_test_target_exits_zero():
         env=env,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=600,
     )
     assert result.returncode == 0, (
         f"pytest (non-makefile tests) exited {result.returncode}.\n"

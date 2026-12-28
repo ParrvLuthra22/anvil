@@ -33,7 +33,7 @@ from anvil.llm.client import LLMResponse, OpenAICompatClient, make_client
 from anvil.llm.config import LLMConfig
 from anvil.llm.errors import LLMConfigError, LLMError
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config.yaml"
+from anvil.agent.orchestrator import DEFAULT_CONFIG_PATH
 MODES = ("native", "text", "auto")
 EXPECTED = 17 + 25
 
