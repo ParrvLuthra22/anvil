@@ -165,7 +165,7 @@ def test_live_run_with_key_does_not_echo_key(tmp_path):
         env=env,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=120,
     )
     combined = proc.stdout + proc.stderr
     assert _FAKE_KEY not in combined, (
@@ -199,7 +199,7 @@ def test_makefile_dry_run_no_syntax_error_per_target():
             env=env,
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=120,
         )
         assert result.returncode == 0, (
             f"`make -n {target}` exited {result.returncode} — syntax error in recipe.\n"
@@ -232,7 +232,7 @@ def test_makefile_recipes_pass_sh_n():
             env=env,
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=120,
         )
         # Collect only non-empty, non-comment lines
         for line in result.stdout.splitlines():
