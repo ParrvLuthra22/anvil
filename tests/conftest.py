@@ -5,7 +5,14 @@ are automatically treated as asyncio tests without needing an explicit
 ``@pytest.mark.asyncio`` decorator on each one.
 """
 
+import os
+
 import pytest
+
+# Tests make commits in scratch repositories; a clean CI machine has no git identity for them.
+for _role in ("AUTHOR", "COMMITTER"):
+    os.environ.setdefault(f"GIT_{_role}_NAME", "anvil-tests")
+    os.environ.setdefault(f"GIT_{_role}_EMAIL", "tests@localhost")
 
 
 def pytest_configure(config: pytest.Config) -> None:

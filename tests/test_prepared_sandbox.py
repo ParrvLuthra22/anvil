@@ -144,7 +144,7 @@ def _fake_venv(root: Path, name: str = ".anvil_venv") -> None:
 
 def test_the_dependency_venv_comes_first_on_path(local, tmp_path):
     _fake_venv(tmp_path)
-    assert "command not found" in PreparedSandbox(local).exec("venvtool").stderr
+    assert "not found" in PreparedSandbox(local).exec("venvtool").stderr
     prepared = PreparedSandbox(local, venv_dir=".anvil_venv")
     assert prepared.exec("venvtool").stdout == "from-the-venv\n"
     assert prepared.exec("echo $VIRTUAL_ENV").stdout.strip().endswith("/.anvil_venv")
